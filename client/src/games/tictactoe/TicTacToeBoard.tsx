@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { RoomState, TicTacToeState } from '@shared/types';
 import { sfx } from '../../audio/sfx';
 
@@ -16,12 +16,19 @@ const CELL_CENTERS: [number, number][] = [
 ];
 
 export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, mySeatIndex, onAction }) => {
+  const [stagedCell, setStagedCell] = useState<number | null>(null);
+
   const isMyTurn =
     room.status === 'playing' &&
     state.phase === 'playing' &&
     (room.mode === 'pass_and_play' || room.activeSeat === mySeatIndex);
   const activeSeat = room.activeSeat;
   const charges = state.powerUpCharges[activeSeat] ?? { extra_turn: 0, freeze_move: 0, double_score: 0 };
+
+  // Clear local staged cell whenever turn, board, or round updates
+  useEffect(() => {
+    setStagedCell(null);
+  }, [room.activeSeat, state.roundNumber, state.board.join(',')]);
 
   useEffect(() => {
     if (state.winningLine) {
@@ -35,23 +42,25 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
     if (state.activePowerUp !== 'freeze_move' && state.frozenCells.includes(cellIdx)) return;
 
     sfx.playClick();
-    // Clicking an already selected cell confirms immediately; first tap highlights it for TAP TO PLACE / CONFIRM!
-    if (state.selectedCell === cellIdx) {
+    // Tap once to stage a glowing hologram preview; tap again (or tap CONFIRM) to lock in!
+    if (stagedCell === cellIdx) {
       sfx.playHop();
+      setStagedCell(null);
       onAction({ type: 'confirm', cell: cellIdx });
     } else {
-      onAction({ type: 'select', cell: cellIdx });
+      setStagedCell(cellIdx);
     }
   };
 
   const handleConfirm = () => {
     if (!isMyTurn) return;
     const targetCell =
-      state.selectedCell !== null
-        ? state.selectedCell
+      stagedCell !== null
+        ? stagedCell
         : state.board.findIndex((v, i) => v === null && !state.frozenCells.includes(i));
     if (targetCell === -1) return;
     sfx.playHop();
+    setStagedCell(null);
     onAction({ type: 'confirm', cell: targetCell });
   };
 
@@ -59,40 +68,56 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
   const winEnd = state.winningLine ? CELL_CENTERS[state.winningLine[2]] : null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, justifyContent: 'space-between' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, minHeight: 0, justifyContent: 'space-evenly', padding: '4px 0' }}>
       {/* Round / Winner Headline Banner */}
-      <div style={{ textAlign: 'center', minHeight: 38, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+      <div style={{ textAlign: 'center', padding: '0 8px' }}>
         {state.winningLine ? (
           <>
             <div className="gold-title" style={{ fontSize: 22, lineHeight: 1.05 }}>
               WINNER! 3-IN-A-ROW! 🏆🔥
             </div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#fde047' }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#fde047', marginTop: 2 }}>
               ROUND {state.roundNumber} COMPLETE • FIRST TO {state.targetWins} WINS
             </div>
           </>
         ) : (
-          <div style={{ fontSize: 12, fontWeight: 800, color: '#bae6fd', letterSpacing: '0.08em' }}>
-            ROUND {state.roundNumber} • BEST OF 3 BLITZ
-            {state.activePowerUp ? ` • ${state.activePowerUp.replace('_', ' ').toUpperCase()} ARMED` : ''}
+          <div
+            style={{
+              display: 'inline-block',
+              padding: '4px 14px',
+              borderRadius: 999,
+              background: 'rgba(8, 20, 46, 0.85)',
+              border: '1px solid rgba(56, 232, 255, 0.45)',
+              fontSize: 11,
+              fontWeight: 800,
+              color: '#bae6fd',
+              letterSpacing: '0.07em',
+            }}
+          >
+            ROUND {state.roundNumber} • BEST OF 3
+            {state.activePowerUp
+              ? ` • ${state.activePowerUp.replace('_', ' ').toUpperCase()} ARMED`
+              : stagedCell !== null
+              ? ' • TAP CONFIRM TO LOCK IN'
+              : ' • TAP A TILE'}
           </div>
         )}
       </div>
 
-      {/* Neon-Lit Metallic Futuristic 3x3 Board */}
+      {/* Neon-Lit Metallic Futuristic 3x3 Board (perfectly sized with zero emoji rail overlap!) */}
       <div
         style={{
           position: 'relative',
-          width: 'calc(100% - 36px)',
-          maxWidth: 344,
+          width: 'calc(100% - 22px)',
+          maxWidth: 328,
           aspectRatio: '1 / 1',
           padding: 12,
-          borderRadius: 24,
-          background: 'linear-gradient(145deg, #1b2d56 0%, #0a142e 100%)',
+          borderRadius: 22,
+          background: 'linear-gradient(145deg, #1b2f5e 0%, #09132c 100%)',
           border: '3px solid #eab308',
           boxShadow:
-            '0 18px 36px rgba(0,0,0,0.8), 0 0 28px rgba(56, 232, 255, 0.35), 0 0 18px rgba(236, 72, 153, 0.35), inset 0 2px 4px rgba(255,255,255,0.28)',
-          transform: 'perspective(820px) rotateX(8deg)',
+            '0 18px 36px rgba(0,0,0,0.85), -4px 0 24px rgba(56, 232, 255, 0.45), 4px 0 24px rgba(236, 72, 153, 0.45), inset 0 2px 4px rgba(255,255,255,0.28)',
+          transform: 'perspective(820px) rotateX(6deg)',
         }}
       >
         <div
@@ -100,13 +125,13 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
             display: 'grid',
             gridTemplateColumns: 'repeat(3, 1fr)',
             gridTemplateRows: 'repeat(3, 1fr)',
-            gap: 10,
+            gap: 9,
             width: '100%',
             height: '100%',
           }}
         >
           {state.board.map((owner, idx) => {
-            const isSelected = state.selectedCell === idx;
+            const isSelected = stagedCell === idx;
             const isFrozen = state.frozenCells.includes(idx);
             const isWinCell = state.winningLine?.includes(idx) ?? false;
 
@@ -126,14 +151,16 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
                     ? '2.5px solid #38e8ff'
                     : isFrozen
                     ? '2px solid #38bdf8'
-                    : '1.5px solid rgba(148, 163, 184, 0.45)',
+                    : '1.5px solid rgba(148, 163, 184, 0.48)',
                   background: isWinCell
-                    ? 'radial-gradient(circle, rgba(251, 146, 60, 0.45), rgba(30, 41, 59, 0.95))'
+                    ? 'radial-gradient(circle, rgba(251, 146, 60, 0.48), rgba(30, 41, 59, 0.95))'
                     : isSelected
-                    ? 'radial-gradient(circle, rgba(56, 232, 255, 0.32), rgba(15, 23, 42, 0.95))'
-                    : 'linear-gradient(145deg, rgba(30, 48, 86, 0.92), rgba(11, 20, 42, 0.98))',
+                    ? 'radial-gradient(circle, rgba(56, 232, 255, 0.35), rgba(15, 23, 42, 0.95))'
+                    : 'linear-gradient(145deg, rgba(32, 52, 92, 0.94), rgba(11, 20, 42, 0.98))',
                   boxShadow: isWinCell
-                    ? '0 0 22px rgba(250, 204, 21, 0.8), inset 0 0 12px rgba(254, 240, 138, 0.45)'
+                    ? '0 0 22px rgba(250, 204, 21, 0.85), inset 0 0 12px rgba(254, 240, 138, 0.45)'
+                    : isSelected
+                    ? '0 0 16px rgba(56, 232, 255, 0.7)'
                     : 'inset 0 2px 6px rgba(0,0,0,0.65), 0 3px 8px rgba(0,0,0,0.45)',
                   display: 'flex',
                   alignItems: 'center',
@@ -179,15 +206,15 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
                   <div
                     style={{
                       position: 'absolute',
-                      inset: 6,
-                      borderRadius: 12,
+                      inset: 5,
+                      borderRadius: 11,
                       background: 'radial-gradient(circle, rgba(56, 189, 248, 0.35), rgba(14, 165, 233, 0.12))',
                       border: '2px solid #7dd3fc',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: 24,
+                      fontSize: 22,
                       boxShadow: 'inset 0 0 14px rgba(125, 211, 252, 0.7)',
                     }}
                   >
@@ -196,9 +223,16 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
                   </div>
                 )}
 
-                {/* Ghost Selection Preview */}
+                {/* Hologram Preview for Staged Cell */}
                 {isSelected && owner === null && (
-                  <span style={{ fontSize: 28, fontWeight: 900, color: activeSeat === 0 ? '#fda4af' : '#7dd3fc', opacity: 0.75 }}>
+                  <span
+                    style={{
+                      fontSize: 34,
+                      fontWeight: 900,
+                      color: activeSeat === 0 ? '#fda4af' : '#7dd3fc',
+                      textShadow: activeSeat === 0 ? '0 0 12px #ef4444' : '0 0 12px #38bdf8',
+                    }}
+                  >
                     {state.activePowerUp === 'freeze_move' ? '❄️' : activeSeat === 0 ? 'X' : 'O'}
                   </span>
                 )}
@@ -207,7 +241,7 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
           })}
         </div>
 
-        {/* Fiery Lightning Beam Connecting Winning 3-in-a-Row! */}
+        {/* Fiery Lightning Beam Connecting Winning 3-in-a-Row */}
         {winStart && winEnd && (
           <svg
             viewBox="0 0 100 100"
@@ -219,30 +253,13 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
               pointerEvents: 'none',
             }}
           >
-            <line
-              x1={winStart[0]}
-              y1={winStart[1]}
-              x2={winEnd[0]}
-              y2={winEnd[1]}
-              stroke="#f97316"
-              strokeWidth="6"
-              strokeLinecap="round"
-              opacity="0.7"
-            />
-            <line
-              x1={winStart[0]}
-              y1={winStart[1]}
-              x2={winEnd[0]}
-              y2={winEnd[1]}
-              stroke="#fef08a"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
+            <line x1={winStart[0]} y1={winStart[1]} x2={winEnd[0]} y2={winEnd[1]} stroke="#f97316" strokeWidth="6" strokeLinecap="round" opacity="0.78" />
+            <line x1={winStart[0]} y1={winStart[1]} x2={winEnd[0]} y2={winEnd[1]} stroke="#fef08a" strokeWidth="2.6" strokeLinecap="round" />
           </svg>
         )}
       </div>
 
-      {/* Bottom Controls Dock: EXTRA TURN | TAP TO PLACE / CONFIRM | FREEZE MOVE | DOUBLE SCORE */}
+      {/* Bottom Controls Dock: EXTRA TURN | CONFIRM MOVE | FREEZE MOVE | DOUBLE SCORE */}
       <div className="controls-dock">
         <button
           type="button"
@@ -263,12 +280,12 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
         <button
           type="button"
           className="gold-cta-btn"
-          style={{ minWidth: 128 }}
+          style={{ minWidth: 122 }}
           disabled={!isMyTurn}
           onClick={handleConfirm}
         >
-          <span style={{ fontSize: 12 }}>TAP TO PLACE /</span>
-          <span style={{ fontSize: 14 }}>CONFIRM</span>
+          <span style={{ fontSize: 10, whiteSpace: 'nowrap' }}>{stagedCell !== null ? 'CONFIRM' : 'TAP TO PLACE'}</span>
+          <span style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{stagedCell !== null ? `CELL #${stagedCell + 1}` : 'CONFIRM'}</span>
         </button>
 
         <button
@@ -284,7 +301,7 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
             ❄️
             <span className="powerup-count">{charges.freeze_move}</span>
           </div>
-          <span>FREEZE MOVE</span>
+          <span>FREEZE</span>
         </button>
 
         <button
@@ -300,7 +317,7 @@ export const TicTacToeBoard: React.FC<TicTacToeBoardProps> = ({ room, state, myS
             📈
             <span className="powerup-count">{charges.double_score}</span>
           </div>
-          <span>DOUBLE SCORE</span>
+          <span>2X SCORE</span>
         </button>
       </div>
     </div>

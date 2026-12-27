@@ -441,6 +441,10 @@ export class RoomManager {
     this.executeAction(internal, state.activeSeat, action);
   }
 
+  public leaveRoom(socket: Socket): void {
+    this.leaveCurrentRoom(socket, false);
+  }
+
   public handleDisconnect(socket: Socket): void {
     this.leaveCurrentRoom(socket, true);
   }
@@ -459,16 +463,13 @@ export class RoomManager {
       seat.connected = false;
       if (convertToBotIfPlaying && internal.state.status === 'playing' && internal.state.mode !== 'pass_and_play') {
         seat.isBot = true;
-        if (internal.state.activeSeat === seat.seatIndex) {
-          this.scheduleTurnAndBot(internal);
-        }
       }
     }
     internal.socketsByPlayerId.delete(membership.playerId);
 
-    // Clean up completely empty rooms after 3 minutes
-    const anyHumanConnected = internal.state.players.some((p) => !p.isBot && p.connected);
-    if (!anyHumanConnected && internal.socketsByPlayerId.size === 0) {
+    const anyHumanConnected = internal.socketsByPlayerId.size > 0;
+    if (!anyHumanConnected) {
+      // Stop timers immediately so leaving a solo/local room never fires ghost turns
       this.clearTimers(internal);
       setTimeout(() => {
         const current = this.rooms.get(membership.roomCode);
@@ -476,8 +477,11 @@ export class RoomManager {
           this.clearTimers(current);
           this.rooms.delete(membership.roomCode);
         }
-      }, 180000);
+      }, 60000);
     } else {
+      if (seat && seat.isBot && internal.state.activeSeat === seat.seatIndex) {
+        this.scheduleTurnAndBot(internal);
+      }
       this.broadcastRoom(internal);
     }
   }

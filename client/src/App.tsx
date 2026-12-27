@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Settings, Trophy, CalendarCheck, Sparkles, Link2, Users, Bot, Smartphone, Zap } from 'lucide-react';
 import {
   AvatarConfig,
@@ -66,49 +66,44 @@ const GAME_CARDS: {
   subtitle: string;
   pot: string;
   players: string;
-  badge: string;
   accent: string;
-  emoji: string;
+  bg: string;
 }[] = [
   {
     id: 'ludo',
     title: 'LUDO ROYALE',
-    subtitle: 'Master League • 4 / 5 / 6-Arm 3D Boards',
-    pot: '$5,000,000 GOLD',
-    players: '2–6 Players',
-    badge: 'CASTLE ROYALE',
+    subtitle: '4 / 5 / 6-Arm 3D Boards',
+    pot: '$5,000,000',
+    players: '2–6P',
     accent: '#ef4444',
-    emoji: '🏰',
+    bg: '/bg/ludo.jpg',
   },
   {
     id: 'snakes',
     title: 'SNAKES & LADDERS',
-    subtitle: 'World Tour • 3D Stepped Temple Mountain',
-    pot: '$3,500,000 GOLD',
-    players: '2–6 Players',
-    badge: 'WORLD TOUR',
+    subtitle: '3D Temple Mountain',
+    pot: '$3,500,000',
+    players: '2–6P',
     accent: '#22c55e',
-    emoji: '🐍',
+    bg: '/bg/snakes.jpg',
   },
   {
     id: 'carrom',
     title: 'CARROM STAR',
-    subtitle: 'Pro Champions • Rigid-Body Physics & Aim Guide',
-    pot: '$4,500,000 GOLD',
-    players: '2P & 2v2 (4P)',
-    badge: 'PRO PHYSICS',
+    subtitle: 'Pro Physics & Aim',
+    pot: '$4,500,000',
+    players: '2P / 2v2',
     accent: '#eab308',
-    emoji: '🎯',
+    bg: '/bg/carrom.jpg',
   },
   {
     id: 'tictactoe',
     title: 'TIC-TAC-TOE BLITZ',
-    subtitle: 'Grand Finals • Best-of-3 Neon Lightning Arena',
-    pot: '$1,500,000 GOLD',
-    players: '2 Players',
-    badge: 'BLITZ FINALS',
+    subtitle: 'Best-of-3 Neon Finals',
+    pot: '$1,500,000',
+    players: '2P',
     accent: '#38bdf8',
-    emoji: '⚡',
+    bg: '/bg/tictactoe.jpg',
   },
 ];
 
@@ -123,6 +118,7 @@ export const App: React.FC = () => {
   const [connecting, setConnecting] = useState(false);
 
   const [room, setRoom] = useState<RoomState | null>(null);
+  const activeRoomCodeRef = useRef<string | null>(null);
   const [mySeatIndex, setMySeatIndex] = useState<number>(0);
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
@@ -150,18 +146,18 @@ export const App: React.FC = () => {
     }
   };
 
-  // Update player counts automatically when switching selected game
   useEffect(() => {
     if (selectedGame === 'tictactoe') setPlayerCount(2);
     else if (selectedGame === 'carrom') setPlayerCount((c) => (c >= 4 ? 4 : 2));
     else setPlayerCount((c) => Math.max(2, Math.min(6, c)));
   }, [selectedGame]);
 
-  // Wire up Socket.IO event listeners
   useEffect(() => {
     const sock = arenaNet.connect();
 
     const onRoomState = (nextState: RoomState) => {
+      // Ignore stale room broadcasts after user exits back to Hub!
+      if (!activeRoomCodeRef.current || activeRoomCodeRef.current !== nextState.roomCode) return;
       setRoom(nextState);
       if (nextState.status === 'finished' && nextState.winnerSeat !== null) {
         sfx.playVictory();
@@ -169,6 +165,7 @@ export const App: React.FC = () => {
     };
 
     const onReaction = (ev: ReactionEvent) => {
+      if (!activeRoomCodeRef.current) return;
       sfx.playNudge();
       setReactions((prev) => [...prev.filter((r) => r.senderSeat !== ev.senderSeat), ev]);
       setTimeout(() => {
@@ -177,18 +174,20 @@ export const App: React.FC = () => {
     };
 
     const onFeedback = (fb: FloatingFeedback) => {
+      if (!activeRoomCodeRef.current) return;
       setFeedbacks((prev) => [...prev, fb]);
       if (fb.variant === 'knockout' || fb.variant === 'winner' || fb.variant === 'pts') {
         setShaking(true);
-        setTimeout(() => setShaking(false), 380);
+        setTimeout(() => setShaking(false), 360);
       }
       if (fb.variant === 'knockout') sfx.playKnockout();
       setTimeout(() => {
         setFeedbacks((prev) => prev.filter((f) => f.id !== fb.id));
-      }, 2200);
+      }, 2100);
     };
 
     const onGameFx = (fx: Record<string, unknown>) => {
+      if (!activeRoomCodeRef.current) return;
       if (fx.kind === 'carrom_shot') {
         setCarromShotFx({
           seatIndex: Number(fx.seatIndex),
@@ -203,6 +202,7 @@ export const App: React.FC = () => {
     };
 
     const onCarromAim = (aim: { seatIndex: number; strikerX: number; aimAngle: number; power: number }) => {
+      if (!activeRoomCodeRef.current) return;
       setCarromLiveAim(aim);
     };
 
@@ -221,12 +221,11 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Frictionless deep-link join for /play/:roomCode (no mandatory signup wall!)
+  // Frictionless deep-link join for /play/:roomCode
   useEffect(() => {
     const match = window.location.pathname.match(/\/play\/([A-Za-z0-9]{6})/i);
     if (match) {
-      const code = match[1].toUpperCase();
-      handleJoinRoom(code);
+      handleJoinRoom(match[1].toUpperCase());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -254,6 +253,7 @@ export const App: React.FC = () => {
       setStatusError(res.error ?? 'Could not connect to multiplayer server.');
       return;
     }
+    activeRoomCodeRef.current = res.state.roomCode;
     setRoom(res.state);
     setMySeatIndex(res.seatIndex ?? 0);
     bumpMission('m1');
@@ -263,7 +263,7 @@ export const App: React.FC = () => {
     try {
       window.history.replaceState({}, '', `/play/${res.state.roomCode}`);
     } catch {
-      // ignore in file:// Android WebView
+      // ignore
     }
   };
 
@@ -282,6 +282,7 @@ export const App: React.FC = () => {
       setStatusError(res.error ?? 'Room not found.');
       return;
     }
+    activeRoomCodeRef.current = res.state.roomCode;
     setRoom(res.state);
     setMySeatIndex(res.seatIndex ?? 0);
     bumpMission('m1');
@@ -312,7 +313,12 @@ export const App: React.FC = () => {
 
   const handleExitRoom = () => {
     sfx.playClick();
+    activeRoomCodeRef.current = null;
+    arenaNet.leaveRoom();
     setRoom(null);
+    setReactions([]);
+    setFeedbacks([]);
+    setCarromShotFx(null);
     setInviteOpen(false);
     try {
       window.history.replaceState({}, '', '/');
@@ -361,19 +367,17 @@ export const App: React.FC = () => {
               <div className="gold-title" style={{ fontSize: 22 }}>
                 PRIVATE ARENA LOBBY
               </div>
-              <div style={{ fontSize: 13, color: '#cbd5e1', maxWidth: 320 }}>
+              <div style={{ fontSize: 13, color: '#cbd5e1', maxWidth: 300 }}>
                 Share room code <strong style={{ color: '#fde047' }}>{room.roomCode}</strong> with friends on WhatsApp or start now with AI Bots filling empty seats.
               </div>
-              <div style={{ display: 'flex', gap: 10 }}>
-                <button
-                  type="button"
-                  className="gold-cta-btn"
-                  style={{ height: 48, padding: '0 22px' }}
-                  onClick={() => setInviteOpen(true)}
-                >
-                  INVITE / START
-                </button>
-              </div>
+              <button
+                type="button"
+                className="gold-cta-btn"
+                style={{ height: 48, padding: '0 24px' }}
+                onClick={() => setInviteOpen(true)}
+              >
+                INVITE / START MATCH
+              </button>
             </div>
           ) : room.gameState.kind === 'ludo' ? (
             <LudoBoard room={room} state={room.gameState} mySeatIndex={mySeatIndex} onAction={handleAction} />
@@ -416,18 +420,14 @@ export const App: React.FC = () => {
     );
   }
 
-  // --- UNIFIED STADIUM ARENA HUB ---
-  return (
-    <div className="arena-viewport">
-      <div className="stadium-lights" aria-hidden="true">
-        <div className="floodlight-beam left" />
-        <div className="floodlight-beam right" />
-        <div className="crowd-bokeh" />
-      </div>
+  // --- UNIFIED STADIUM ARENA HUB (fits 100% inside 390x844 with zero outer scrollbar!) ---
+  const activeBg = GAME_CARDS.find((g) => g.id === selectedGame)?.bg ?? '/bg/ludo.jpg';
 
+  return (
+    <div className="arena-viewport" style={{ backgroundImage: `url('${activeBg}')` }}>
       {/* Top Champion Profile Header */}
-      <header className="arena-top-hud" style={{ padding: '12px 14px 10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+      <header className="arena-top-hud" style={{ padding: '8px 10px 6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
           <button
             type="button"
             onClick={() => {
@@ -437,29 +437,28 @@ export const App: React.FC = () => {
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 9,
-              background: 'rgba(16, 40, 82, 0.9)',
+              gap: 7,
+              background: 'rgba(12, 30, 66, 0.92)',
               border: '1.5px solid #facc15',
-              borderRadius: 14,
-              padding: '5px 10px 5px 6px',
+              borderRadius: 12,
+              padding: '4px 9px 4px 5px',
               color: '#fff',
               cursor: 'pointer',
+              minWidth: 0,
             }}
           >
-            <AvatarPortrait config={profile.avatar} mood="streak" size={40} />
-            <div style={{ textAlign: 'left' }}>
-              <div style={{ fontSize: 13, fontWeight: 900 }}>YOU ({profile.nickname})</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
+            <AvatarPortrait config={profile.avatar} mood="streak" size={34} />
+            <div style={{ textAlign: 'left', minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 900, whiteSpace: 'nowrap' }}>YOU ({profile.nickname})</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 1 }}>
                 <span className="streak-badge">STREAK x{profile.streak} 🔥</span>
-                <span style={{ fontSize: 10, color: '#7dd3fc', fontWeight: 700 }}>EDIT AVATAR</span>
+                <span style={{ fontSize: 9, color: '#7dd3fc', fontWeight: 800, whiteSpace: 'nowrap' }}>EDIT</span>
               </div>
             </div>
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div className="pot-badge">
-              🪙 ${profile.coins.toLocaleString()}
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+            <div className="pot-badge">🪙 ${profile.coins.toLocaleString()}</div>
             <button
               type="button"
               className="hud-icon-btn"
@@ -469,25 +468,38 @@ export const App: React.FC = () => {
               }}
               aria-label="Arena Settings"
             >
-              <Settings size={17} />
+              <Settings size={16} />
             </button>
           </div>
         </div>
 
-        <div style={{ textAlign: 'center', marginTop: 10 }}>
-          <h1 className="gold-title" style={{ margin: 0, fontSize: 24, lineHeight: 1.05 }}>
+        <div style={{ textAlign: 'center', marginTop: 6 }}>
+          <h1 className="gold-title" style={{ margin: 0, fontSize: 21, lineHeight: 1.05 }}>
             ARENA ROYALE
           </h1>
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#bae6fd', letterSpacing: '0.14em' }}>
-            UNIFIED MULTI-GAME ESPORTS STADIUM
+          <div style={{ fontSize: 9.5, fontWeight: 800, color: '#bae6fd', letterSpacing: '0.14em' }}>
+            MULTI-GAME ESPORTS STADIUM
           </div>
         </div>
       </header>
 
-      {/* Main Scrollable Arena Selector */}
-      <main style={{ position: 'relative', zIndex: 10, flex: 1, overflowY: 'auto', padding: '10px 14px 14px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {/* 4 Glossy Game Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      {/* Main Compact Arena Selector */}
+      <main
+        style={{
+          position: 'relative',
+          zIndex: 10,
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          padding: '8px 10px 8px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
+        {/* 4 Glossy Illustrated Stadium Game Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           {GAME_CARDS.map((card) => {
             const active = selectedGame === card.id;
             return (
@@ -500,61 +512,56 @@ export const App: React.FC = () => {
                   setSelectedGame(card.id);
                 }}
                 style={{
-                  borderColor: active ? '#fde047' : 'rgba(250, 204, 21, 0.3)',
+                  backgroundImage: `linear-gradient(180deg, rgba(8, 20, 46, 0.55) 0%, rgba(7, 17, 38, 0.92) 78%), url('${card.bg}')`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                  borderColor: active ? '#fde047' : 'rgba(250, 204, 21, 0.35)',
                   boxShadow: active
-                    ? `0 0 22px ${card.accent}88, inset 0 0 18px ${card.accent}33`
+                    ? `0 0 18px ${card.accent}99, inset 0 0 14px ${card.accent}33`
                     : undefined,
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <span style={{ fontSize: 26 }}>{card.emoji}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                   <span
                     style={{
                       fontSize: 9,
                       fontWeight: 900,
-                      padding: '2px 7px',
+                      padding: '2px 6px',
                       borderRadius: 999,
-                      background: `${card.accent}33`,
+                      background: `${card.accent}44`,
                       border: `1px solid ${card.accent}`,
                       color: '#fff',
                     }}
                   >
                     {card.players}
                   </span>
+                  <span style={{ fontSize: 9.5, fontWeight: 800, color: '#fde047' }}>🏆 {card.pot}</span>
                 </div>
-                <div className="gold-title" style={{ fontSize: 14, lineHeight: 1.15 }}>
+                <div className="gold-title" style={{ fontSize: 13, lineHeight: 1.15 }}>
                   {card.title}
                 </div>
-                <div style={{ fontSize: 10, color: '#cbd5e1', marginTop: 3, lineHeight: 1.25 }}>
-                  {card.subtitle}
-                </div>
-                <div style={{ fontSize: 10, fontWeight: 800, color: '#fde047', marginTop: 7, fontFamily: 'var(--font-hud)' }}>
-                  🏆 {card.pot}
-                </div>
+                <div style={{ fontSize: 10, color: '#e2e8f0', marginTop: 2 }}>{card.subtitle}</div>
               </button>
             );
           })}
         </div>
 
-        {/* Match Setup Panel */}
-        <section className="gold-panel" style={{ borderRadius: 18, padding: 14 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#fde047', letterSpacing: '0.08em', marginBottom: 8 }}>
-            CHOOSE MODE
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginBottom: 12 }}>
+        {/* Compact Match Setup Panel */}
+        <section className="gold-panel" style={{ borderRadius: 15, padding: '10px 11px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 8 }}>
             {(
               [
-                { id: 'private_link', label: 'Private Link Room', icon: <Link2 size={14} /> },
-                { id: 'quick_2p', label: 'Quick 2P Match', icon: <Zap size={14} /> },
-                { id: 'vs_bots', label: 'vs AI Champions', icon: <Bot size={14} /> },
-                { id: 'pass_and_play', label: 'Pass & Play', icon: <Smartphone size={14} /> },
+                { id: 'private_link', label: 'Private Link', icon: <Link2 size={13} /> },
+                { id: 'quick_2p', label: 'Quick 2P', icon: <Zap size={13} /> },
+                { id: 'vs_bots', label: 'vs AI Pros', icon: <Bot size={13} /> },
+                { id: 'pass_and_play', label: 'Pass & Play', icon: <Smartphone size={13} /> },
               ] as const
             ).map((m) => (
               <button
                 key={m.id}
                 type="button"
                 className={`arena-pill ${selectedMode === m.id ? 'selected' : ''}`}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '8px 8px' }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '7px 6px' }}
                 onClick={() => {
                   sfx.playClick();
                   setSelectedMode(m.id);
@@ -568,18 +575,17 @@ export const App: React.FC = () => {
 
           {/* Player Seat Count Selector */}
           {selectedGame !== 'tictactoe' && selectedMode !== 'quick_2p' && (
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 800, color: '#cbd5e1', marginBottom: 6 }}>
-                <Users size={13} color="#facc15" />
-                PLAYERS {selectedGame === 'ludo' ? '(4 / 5 / 6-ARM DYNAMIC BOARD)' : ''}
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <span style={{ fontSize: 10, fontWeight: 800, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap' }}>
+                <Users size={12} color="#facc15" /> SEATS
+              </span>
+              <div style={{ display: 'flex', gap: 5, flex: 1 }}>
                 {(selectedGame === 'carrom' ? [2, 4] : [2, 3, 4, 5, 6]).map((n) => (
                   <button
                     key={n}
                     type="button"
                     className={`arena-pill ${playerCount === n ? 'selected' : ''}`}
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, padding: '5px 4px' }}
                     onClick={() => {
                       sfx.playClick();
                       setPlayerCount(n);
@@ -592,25 +598,25 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* Ludo Classic vs Royale Power-Ups Toggle */}
+          {/* Ludo Classic vs Royale Toggle */}
           {selectedGame === 'ludo' && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <span style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Sparkles size={13} color="#facc15" /> LUDO RULESET
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 9 }}>
+              <span style={{ fontSize: 10, fontWeight: 800, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                <Sparkles size={12} color="#facc15" /> MODE
               </span>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 5 }}>
                 <button
                   type="button"
                   className={`arena-pill ${ludoRules === 'royale' ? 'selected' : ''}`}
-                  style={{ padding: '5px 10px' }}
+                  style={{ padding: '4px 9px' }}
                   onClick={() => setLudoRules('royale')}
                 >
-                  ROYALE (POWER-UPS)
+                  ROYALE
                 </button>
                 <button
                   type="button"
                   className={`arena-pill ${ludoRules === 'classic' ? 'selected' : ''}`}
-                  style={{ padding: '5px 10px' }}
+                  style={{ padding: '4px 9px' }}
                   onClick={() => setLudoRules('classic')}
                 >
                   CLASSIC
@@ -622,14 +628,14 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="gold-cta-btn"
-            style={{ width: '100%', height: 54, borderRadius: 16, fontSize: 16 }}
+            style={{ width: '100%', height: 48, borderRadius: 14, fontSize: 14 }}
             disabled={connecting}
             onClick={handleLaunchMatch}
           >
             {connecting
               ? 'ENTERING STADIUM...'
               : selectedMode === 'private_link'
-              ? 'CREATE INVITE ROOM LINK'
+              ? 'CREATE INVITE LINK ROOM'
               : `PLAY ${GAME_CARDS.find((g) => g.id === selectedGame)?.title}`}
           </button>
         </section>
@@ -637,46 +643,43 @@ export const App: React.FC = () => {
         {/* Instant 6-Char Room Code Joiner */}
         <section
           style={{
-            padding: 12,
-            borderRadius: 16,
-            background: 'rgba(10, 26, 56, 0.88)',
+            padding: '8px 10px',
+            borderRadius: 13,
+            background: 'rgba(8, 22, 48, 0.92)',
             border: '1.5px solid rgba(56, 189, 248, 0.45)',
           }}
         >
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#7dd3fc', marginBottom: 7 }}>
-            HAVE A FRIEND&apos;S ROOM CODE? JOIN INSTANTLY
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
             <input
               className="arena-input"
               maxLength={6}
               value={joinCodeInput}
               onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-              placeholder="6-CHAR CODE (e.g. A7K9M2)"
-              style={{ textTransform: 'uppercase', letterSpacing: '0.14em' }}
+              placeholder="ROOM CODE (A7K9M2)"
+              style={{ textTransform: 'uppercase', letterSpacing: '0.1em', flex: 1 }}
             />
             <button
               type="button"
               className="arena-pill selected"
-              style={{ padding: '0 18px', fontSize: 13 }}
+              style={{ padding: '9px 16px', fontSize: 12 }}
               disabled={connecting}
               onClick={() => handleJoinRoom(joinCodeInput)}
             >
-              JOIN
+              JOIN ROOM
             </button>
           </div>
           {statusError && (
-            <div role="alert" style={{ marginTop: 8, fontSize: 12, fontWeight: 700, color: '#fda4af' }}>
+            <div role="alert" style={{ marginTop: 6, fontSize: 11, fontWeight: 700, color: '#fda4af' }}>
               {statusError}
             </div>
           )}
         </section>
       </main>
 
-      {/* Bottom Bar */}
+      {/* Bottom Bar (always pinned & visible inside 390x844!) */}
       <nav className="arena-bottom-nav" aria-label="Hub Navigation">
         <button type="button" className="nav-item-btn" onClick={openLeaderboard}>
-          <Trophy size={18} color="#facc15" />
+          <Trophy size={16} color="#facc15" />
           <span>LEADERBOARD</span>
         </button>
 
@@ -688,7 +691,7 @@ export const App: React.FC = () => {
             setMissionsOpen(true);
           }}
         >
-          <CalendarCheck size={18} color="#38bdf8" />
+          <CalendarCheck size={16} color="#38bdf8" />
           <span>DAILY MISSIONS</span>
         </button>
 
@@ -698,11 +701,13 @@ export const App: React.FC = () => {
           onClick={() => setMissionsOpen(true)}
           style={{ cursor: 'pointer' }}
         >
-          <span style={{ fontSize: 14 }}>🏆</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 8.5, fontWeight: 800, color: '#fde68a' }}>
+            <span>🏆 REWARDS</span>
+            <span>{missionProgressPct}% 🧰</span>
+          </div>
           <div className="chest-bar-track">
             <div className="chest-bar-fill" style={{ width: `${missionProgressPct}%` }} />
           </div>
-          <span style={{ fontSize: 15 }}>🧰</span>
         </button>
 
         <button

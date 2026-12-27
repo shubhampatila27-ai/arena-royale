@@ -84,6 +84,10 @@ io.on('connection', (socket) => {
     roomManager.rematchRoom(payload.roomCode);
   });
 
+  socket.on('room:leave', () => {
+    roomManager.leaveRoom(socket);
+  });
+
   socket.on('game:action', (action: Record<string, unknown>) => {
     roomManager.handleGameAction(socket, action);
   });

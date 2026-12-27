@@ -8,7 +8,7 @@ PLATFORM_JAR="$SDK/platforms/android-35/android.jar"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT_DIR/android/app/src/main"
 OUT_DIR="$ROOT_DIR/android/app/build/sdk-apk"
-RELEASE_APK="$ROOT_DIR/releases/v1.0.0/arena-royale-v1.0.0.apk"
+RELEASE_APK="$ROOT_DIR/releases/v1.1.0/arena-royale-v1.1.0.apk"
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR/res_compiled" "$OUT_DIR/gen" "$OUT_DIR/classes" "$OUT_DIR/dex" "$(dirname "$RELEASE_APK")"
@@ -24,8 +24,8 @@ echo "[2/6] Linking manifest, resources, and bundled web assets..."
   --java "$OUT_DIR/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 35 \
-  --version-code 1 \
-  --version-name "1.0.0" \
+  --version-code 2 \
+  --version-name "1.1.0" \
   -o "$OUT_DIR/unaligned.apk" \
   "$OUT_DIR/res_compiled/res.zip"
 

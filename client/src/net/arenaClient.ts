@@ -115,6 +115,12 @@ class ArenaNetClient {
     this.connect().emit('room:rematch', { roomCode });
   }
 
+  public leaveRoom(): void {
+    if (this.socket && this.socket.connected) {
+      this.socket.emit('room:leave');
+    }
+  }
+
   public sendAction(action: Record<string, unknown>): void {
     this.connect().emit('game:action', action);
   }

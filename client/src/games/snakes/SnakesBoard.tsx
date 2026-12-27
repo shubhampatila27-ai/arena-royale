@@ -19,17 +19,30 @@ const DIE_PIPS: Record<number, [number, number][]> = {
   6: [[0.28, 0.22], [0.72, 0.22], [0.28, 0.5], [0.72, 0.5], [0.28, 0.78], [0.72, 0.78]],
 };
 
+const LeatherDiceCupIcon: React.FC = () => (
+  <svg width="24" height="22" viewBox="0 0 32 28" aria-hidden="true" style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.45))' }}>
+    <defs>
+      <linearGradient id="snCupLeather" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#c27438" />
+        <stop offset="55%" stopColor="#7c3a14" />
+        <stop offset="100%" stopColor="#431c06" />
+      </linearGradient>
+    </defs>
+    <path d="M 6 6 L 26 6 L 23 24 C 22.5 26, 9.5 26, 9 24 Z" fill="url(#snCupLeather)" stroke="#fef08a" strokeWidth="1.4" />
+    <ellipse cx="16" cy="6" rx="10" ry="3.2" fill="#2e1104" stroke="#facc15" strokeWidth="1.4" />
+    <path d="M 9 11 L 23 11" stroke="#fde047" strokeWidth="1" strokeDasharray="2 2" opacity="0.8" />
+  </svg>
+);
+
 export const SnakesBoard: React.FC<SnakesBoardProps> = ({ room, state, mySeatIndex, onAction }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [rolling, setRolling] = useState(false);
-  // Smooth animated visual tile per seat for hopping, ladder rocket climbs & snake slides
   const visualPosRef = useRef<Record<number, number>>({});
 
   const isMyTurn = room.status === 'playing' && (room.mode === 'pass_and_play' || room.activeSeat === mySeatIndex);
   const activeSeat = room.activeSeat;
   const charges = state.powerUpCharges[activeSeat] ?? { lucky_roll: 0, shield: 0, speed_x2: 0 };
 
-  // Play contextual SFX when ladder/snake events arrive
   useEffect(() => {
     if (!state.lastEvent) return;
     if (Date.now() - state.lastEvent.ts > 2000) return;
@@ -57,8 +70,8 @@ export const SnakesBoard: React.FC<SnakesBoardProps> = ({ room, state, mySeatInd
     const render = (time: number) => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
-      const w = Math.max(280, rect.width);
-      const h = Math.max(330, rect.height);
+      const w = Math.max(260, rect.width);
+      const h = Math.max(340, rect.height);
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
@@ -68,27 +81,27 @@ export const SnakesBoard: React.FC<SnakesBoardProps> = ({ room, state, mySeatInd
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, w, h);
 
-      // 1. Sky Amphitheater, Floating Islands & Cascading Waterfalls Backdrop
-      drawWorldTourBackdrop(ctx, w, h, time);
+      // 1. Sculpted 3D Mossy Stone Mountain Base Silhouette (transparent around edges so painted amphitheater & waterfalls shine through!)
+      drawMountainFoundation(ctx, w, h);
 
-      // 2. Stepped 3D Stone-Temple Mountain (drawn top-down by tier so lower tiers overlap cleanly)
+      // 2. Centered Golden Classical Summit Temple + Trophy + Crown + Fireworks directly above Top Tier!
+      drawSummitTemple(ctx, w * 0.5, h * 0.13, Math.min(w, h) * 0.15, time);
+
+      // 3. Strictly Non-Overlapping 10x10 Stepped Stone-Temple Tiles (drawn top-down so 3D front walls layer cleanly)
       for (let tier = 9; tier >= 0; tier--) {
+        const progressUp = tier / 9;
+        const widthFactor = 1.0 - progressUp * 0.24;
+        const tileW = (w * 0.084) * widthFactor;
+        const tileH = h * 0.048;
+
         for (let col = 0; col < 10; col++) {
           const rawCol = tier % 2 === 0 ? col : 9 - col;
           const tile = tier * 10 + rawCol + 1;
           const pt = getTempleTileCoord(tile);
-          const sx = pt.x * w;
-          const sy = pt.y * h;
-          const tileW = (w * 0.088) * (1 - (tier / 9) * 0.36);
-          const tileH = h * 0.044;
           const isShield = state.shieldTiles.includes(tile);
-          drawStoneTempleTile(ctx, sx, sy, tileW, tileH, tile, isShield, time);
+          drawStoneTempleTile(ctx, pt.x * w, pt.y * h, tileW, tileH, tile, isShield, time);
         }
       }
-
-      // 3. Summit Golden Temple + Trophy + Crown + Fireworks above Tile 100
-      const summit = getTempleTileCoord(100);
-      drawSummitTemple(ctx, summit.x * w, summit.y * h - 22, w * 0.14, time);
 
       // 4. Glowing Golden Wooden Ladders
       for (const ladder of state.ladders) {
@@ -105,14 +118,15 @@ export const SnakesBoard: React.FC<SnakesBoardProps> = ({ room, state, mySeatInd
         drawCrowned3DSnake(ctx, head.x * w, head.y * h, tail.x * w, tail.y * h, snake.color, time);
       }
 
-      // 6. Fiery Rocket Trail on recent Ladder Climb!
+      // 6. Fiery Rocket Trail on Ladder Climb!
       if (state.lastEvent && state.lastEvent.type === 'ladder' && Date.now() - state.lastEvent.ts < 2200) {
         const fromPt = getTempleTileCoord(state.lastEvent.from);
         const toPt = getTempleTileCoord(state.lastEvent.to);
         drawRocketFlameTrail(ctx, fromPt.x * w, fromPt.y * h, toPt.x * w, toPt.y * h, time);
       }
 
-      // 7. Smoothly Animated Player Runners (2 to 6 players)
+      // 7. Smoothly Animated Player Runners (neatly offset so tile numbers stay readable!)
+      const tileStack = new Map<number, number>();
       for (const p of room.players) {
         const targetTile = state.positions[p.seatIndex] ?? 1;
         const prev = visualPosRef.current[p.seatIndex] ?? targetTile;
@@ -125,11 +139,11 @@ export const SnakesBoard: React.FC<SnakesBoardProps> = ({ room, state, mySeatInd
         const p1 = getTempleTileCoord(baseIdx);
         const p2 = getTempleTileCoord(nextIdx);
 
-        const offsetAngle = (p.seatIndex * Math.PI * 2) / Math.max(1, room.players.length);
-        const jitterX = Math.cos(offsetAngle) * 7;
-        const jitterY = Math.sin(offsetAngle) * 3;
+        const stackIdx = tileStack.get(baseIdx) ?? 0;
+        tileStack.set(baseIdx, stackIdx + 1);
+        const jitterX = (stackIdx - (room.players.length > 2 ? 0.8 : 0.3)) * 6;
         const px = (p1.x + (p2.x - p1.x) * frac) * w + jitterX;
-        const py = (p1.y + (p2.y - p1.y) * frac) * h - Math.sin(frac * Math.PI) * 10 + jitterY;
+        const py = (p1.y + (p2.y - p1.y) * frac) * h - Math.sin(frac * Math.PI) * 9 - 2;
 
         drawRunnerPawn(
           ctx,
@@ -154,71 +168,80 @@ export const SnakesBoard: React.FC<SnakesBoardProps> = ({ room, state, mySeatInd
   const d2 = state.diceValues?.[1] ?? 6;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, justifyContent: 'space-between' }}>
-      {/* 3D Isometric Temple Mountain Canvas */}
-      <div style={{ position: 'relative', width: '100%', flex: 1, minHeight: 315, maxHeight: 420 }}>
-        <canvas
-          ref={canvasRef}
-          style={{ width: '100%', height: '100%', display: 'block' }}
-        />
-
-        {/* Floating Twin Golden Dice + ROLL 6! EXTRA TURN! Banner */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 6,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 4,
-            pointerEvents: 'none',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 10 }}>
-            {[d1, d2].map((val, idx) => (
-              <div
-                key={idx}
-                style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 10,
-                  background: 'linear-gradient(145deg, #fff7c2 0%, #facc15 50%, #b45309 100%)',
-                  border: '2px solid #fef9c3',
-                  boxShadow: '0 0 18px rgba(250, 204, 21, 0.85), 0 4px 10px rgba(0,0,0,0.6)',
-                  position: 'relative',
-                  transform: rolling
-                    ? `rotate(${idx === 0 ? -28 : 28}deg) scale(1.14)`
-                    : `rotate(${idx === 0 ? -12 : 10}deg)`,
-                  transition: 'transform 0.16s ease',
-                }}
-              >
-                {(DIE_PIPS[val] ?? DIE_PIPS[6]).map(([px, py], i) => (
-                  <span
-                    key={i}
-                    style={{
-                      position: 'absolute',
-                      left: `${px * 100}%`,
-                      top: `${py * 100}%`,
-                      width: 6,
-                      height: 6,
-                      borderRadius: '50%',
-                      background: '#271202',
-                      transform: 'translate(-50%, -50%)',
-                    }}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-          {state.extraTurnBanner && (
-            <div className="extra-turn-banner">🎲🔥 {state.extraTurnBanner}</div>
-          )}
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, minHeight: 0, justifyContent: 'space-between' }}>
+      {/* 3D Stepped Temple Mountain Canvas filling the entire middle stage cleanly! */}
+      <div style={{ position: 'relative', width: '100%', flex: 1, minHeight: 0 }}>
+        <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
       </div>
 
-      {/* Bottom Controls Dock: LUCKY ROLL | TAP TO ROLL | SHIELD | SPEED x2 */}
+      {/* Compact Twin Golden Dice & Extra-Turn Tray directly above Controls (no empty gap!) */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+          padding: '2px 8px 4px',
+          flexShrink: 0,
+        }}
+      >
+        <div style={{ display: 'flex', gap: 8 }}>
+          {[d1, d2].map((val, idx) => (
+            <div
+              key={idx}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 9,
+                background: 'linear-gradient(145deg, #fff7c2 0%, #facc15 50%, #b45309 100%)',
+                border: '2px solid #fef9c3',
+                boxShadow: '0 0 14px rgba(250, 204, 21, 0.8), 0 4px 10px rgba(0,0,0,0.6)',
+                position: 'relative',
+                transform: rolling
+                  ? `rotate(${idx === 0 ? -24 : 24}deg) scale(1.12)`
+                  : `rotate(${idx === 0 ? -9 : 8}deg)`,
+                transition: 'transform 0.16s ease',
+              }}
+            >
+              {(DIE_PIPS[val] ?? DIE_PIPS[6]).map(([px, py], i) => (
+                <span
+                  key={i}
+                  style={{
+                    position: 'absolute',
+                    left: `${px * 100}%`,
+                    top: `${py * 100}%`,
+                    width: 5.5,
+                    height: 5.5,
+                    borderRadius: '50%',
+                    background: '#271202',
+                    transform: 'translate(-50%, -50%)',
+                  }}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+
+        {state.extraTurnBanner ? (
+          <div className="extra-turn-banner">🎲🔥 {state.extraTurnBanner}</div>
+        ) : (
+          <div
+            style={{
+              padding: '4px 10px',
+              borderRadius: 999,
+              background: 'rgba(8, 20, 46, 0.88)',
+              border: '1px solid rgba(250, 204, 21, 0.45)',
+              fontSize: 11,
+              fontWeight: 800,
+              color: '#fef08a',
+            }}
+          >
+            {state.totalRoll !== null ? `ROLLED ${state.totalRoll} (${d1} + ${d2})` : 'RACE TO TEMPLE 100!'}
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Controls Dock: LUCKY ROLL | TAP TO ROLL (Leather Cup) | SHIELD | SPEED x2 */}
       <div className="controls-dock">
         <button
           type="button"
@@ -236,13 +259,8 @@ export const SnakesBoard: React.FC<SnakesBoardProps> = ({ room, state, mySeatInd
           <span>LUCKY ROLL</span>
         </button>
 
-        <button
-          type="button"
-          className="gold-cta-btn"
-          disabled={!isMyTurn}
-          onClick={handleRoll}
-        >
-          <span style={{ fontSize: 18, lineHeight: 1 }}>🥃</span>
+        <button type="button" className="gold-cta-btn" disabled={!isMyTurn} onClick={handleRoll}>
+          <LeatherDiceCupIcon />
           <span>TAP TO ROLL</span>
         </button>
 
@@ -282,76 +300,27 @@ export const SnakesBoard: React.FC<SnakesBoardProps> = ({ room, state, mySeatInd
   );
 };
 
-// --- 3D Isometric World Tour Temple Canvas Renderers ---
+// --- 3D Stepped Stone-Temple Pyramid Renderers ---
 
-function drawWorldTourBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, time: number) {
-  // Classical Amphitheater Arches (left & right)
+function drawMountainFoundation(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.save();
-  ctx.fillStyle = 'rgba(214, 188, 148, 0.34)';
+  const grad = ctx.createLinearGradient(w * 0.5, h * 0.16, w * 0.5, h * 0.94);
+  grad.addColorStop(0, 'rgba(104, 83, 56, 0.92)');
+  grad.addColorStop(0.6, 'rgba(68, 52, 34, 0.96)');
+  grad.addColorStop(1, 'rgba(22, 33, 54, 0.95)');
+
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.moveTo(0, h * 0.16);
-  ctx.lineTo(w * 0.25, h * 0.24);
-  ctx.lineTo(w * 0.22, h * 0.45);
-  ctx.lineTo(0, h * 0.42);
+  ctx.moveTo(w * 0.14, h * 0.18);
+  ctx.lineTo(w * 0.86, h * 0.18);
+  ctx.lineTo(w * 0.97, h * 0.92);
+  ctx.lineTo(w * 0.03, h * 0.92);
   ctx.closePath();
   ctx.fill();
 
-  ctx.beginPath();
-  ctx.moveTo(w, h * 0.16);
-  ctx.lineTo(w * 0.75, h * 0.24);
-  ctx.lineTo(w * 0.78, h * 0.45);
-  ctx.lineTo(w, h * 0.42);
-  ctx.closePath();
-  ctx.fill();
-
-  // Floating Sky Island (top-left)
-  const bob = Math.sin(time * 0.002) * 3;
-  ctx.fillStyle = '#927b5c';
-  ctx.beginPath();
-  ctx.moveTo(w * 0.16, h * 0.12 + bob);
-  ctx.lineTo(w * 0.27, h * 0.12 + bob);
-  ctx.lineTo(w * 0.215, h * 0.21 + bob);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#22c55e';
-  ctx.fillRect(w * 0.16, h * 0.11 + bob, w * 0.11, 5);
-
-  // Cascading Animated Waterfalls (left & right cliffs + bottom canyon)
-  const waterOffset = (time * 0.04) % 16;
-  const drawWaterfall = (x: number, y: number, ww: number, wh: number) => {
-    const grad = ctx.createLinearGradient(x, y, x, y + wh);
-    grad.addColorStop(0, 'rgba(125, 211, 252, 0.85)');
-    grad.addColorStop(0.7, 'rgba(56, 189, 248, 0.72)');
-    grad.addColorStop(1, 'rgba(224, 242, 254, 0.05)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y, ww, wh);
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.lineWidth = 1.5;
-    for (let s = 0; s < 3; s++) {
-      ctx.beginPath();
-      ctx.moveTo(x + ww * (0.25 + s * 0.25), y + ((waterOffset + s * 5) % 16));
-      ctx.lineTo(x + ww * (0.25 + s * 0.25), y + wh * 0.85);
-      ctx.stroke();
-    }
-  };
-  drawWaterfall(w * 0.05, h * 0.36, w * 0.065, h * 0.22);
-  drawWaterfall(w * 0.88, h * 0.36, w * 0.065, h * 0.22);
-  drawWaterfall(w * 0.73, h * 0.73, w * 0.08, h * 0.22);
-
-  // Dark mossy mountain cliff foundation behind steps
-  const mtnGrad = ctx.createLinearGradient(w / 2, h * 0.24, w / 2, h * 0.94);
-  mtnGrad.addColorStop(0, '#5c4b37');
-  mtnGrad.addColorStop(0.55, '#423526');
-  mtnGrad.addColorStop(1, '#1e293b');
-  ctx.fillStyle = mtnGrad;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.5, h * 0.21);
-  ctx.lineTo(w * 0.95, h * 0.86);
-  ctx.lineTo(w * 0.5, h * 0.96);
-  ctx.lineTo(w * 0.05, h * 0.86);
-  ctx.closePath();
-  ctx.fill();
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.5)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -367,14 +336,14 @@ function drawStoneTempleTile(
 ) {
   ctx.save();
   const isGold = tile === 1 || tile === 100 || tile % 10 === 0 || tile === 38 || tile === 62;
-  const isGreen = tile % 11 === 0 || tile === 36 || tile === 60 || tile === 85;
-  const depth = 9;
+  const isGreen = tile === 4 || tile === 25 || tile === 36 || tile === 60 || tile === 85;
+  const depth = 5;
 
-  // 3D Extruded Stone Front Wall
-  ctx.fillStyle = isGold ? '#78480a' : isGreen ? '#166534' : '#574736';
-  ctx.fillRect(x - tw / 2, y, tw, th / 2 + depth);
+  // 3D Stone Front Lip (compact so it NEVER occludes the row below!)
+  ctx.fillStyle = isGold ? '#78480a' : isGreen ? '#14532d' : '#4a3a2a';
+  ctx.fillRect(x - tw / 2, y + th / 2 - 1, tw, depth);
 
-  // Top Face
+  // Beveled Top Tile Face
   const topGrad = ctx.createLinearGradient(x - tw / 2, y - th / 2, x + tw / 2, y + th / 2);
   if (isShield) {
     topGrad.addColorStop(0, '#7dd3fc');
@@ -386,71 +355,71 @@ function drawStoneTempleTile(
     topGrad.addColorStop(0, '#86efac');
     topGrad.addColorStop(1, '#16a34a');
   } else {
-    topGrad.addColorStop(0, '#e5d4b7');
-    topGrad.addColorStop(1, '#a89274');
+    topGrad.addColorStop(0, '#efe1c6');
+    topGrad.addColorStop(1, '#b8a080');
   }
 
   ctx.fillStyle = topGrad;
   ctx.fillRect(x - tw / 2, y - th / 2, tw, th);
-  ctx.strokeStyle = isGold ? '#fef9c3' : 'rgba(30, 20, 10, 0.55)';
-  ctx.lineWidth = isGold ? 1.4 : 0.9;
+  ctx.strokeStyle = isGold ? '#fef9c3' : 'rgba(40, 26, 12, 0.6)';
+  ctx.lineWidth = isGold ? 1.3 : 0.85;
   ctx.strokeRect(x - tw / 2, y - th / 2, tw, th);
 
   if (isShield) {
-    // Glowing 3D Shield Emblem on Tile!
-    ctx.fillStyle = '#e0f2fe';
     ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 8 + Math.sin(time * 0.006) * 3;
-    ctx.font = `900 ${Math.max(9, Math.round(tw * 0.45))}px sans-serif`;
+    ctx.shadowBlur = 6 + Math.sin(time * 0.006) * 2;
+    ctx.font = `${Math.max(10, Math.round(tw * 0.44))}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🛡️', x, y - 1);
+    ctx.fillText('🛡️', x, y);
   } else {
-    ctx.fillStyle = isGold ? '#3f1d02' : isGreen ? '#052e16' : '#292017';
-    ctx.font = `900 ${Math.max(8, Math.round(tw * 0.38))}px Chakra Petch, sans-serif`;
+    ctx.fillStyle = isGold ? '#3b1901' : isGreen ? '#052e16' : '#241a10';
+    ctx.font = `900 ${Math.max(8.5, Math.round(tw * 0.42))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(tile), x, y);
+    ctx.fillText(String(tile), x, y + 0.5);
   }
   ctx.restore();
 }
 
 function drawSummitTemple(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, time: number) {
   ctx.save();
-  // Fireworks behind temple
+  // Animated Fireworks around Summit Temple
   for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4 + time * 0.0012;
-    const rad = size * 0.55 + ((time * 0.025 + i * 9) % (size * 0.7));
+    const a = (i * Math.PI) / 4 + time * 0.0014;
+    const rad = size * 0.55 + ((time * 0.025 + i * 9) % (size * 0.85));
     ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#f472b6';
     ctx.beginPath();
-    ctx.arc(cx + Math.cos(a) * rad, cy - size * 0.35 + Math.sin(a) * rad * 0.5, 2, 0, Math.PI * 2);
+    ctx.arc(cx + Math.cos(a) * rad, cy - size * 0.2 + Math.sin(a) * rad * 0.45, 2, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Temple Pedestal & Columns
+  // Golden Classical Temple Pedestal & Columns
   ctx.fillStyle = '#fde68a';
   ctx.strokeStyle = '#92400e';
   ctx.lineWidth = 1.4;
-  ctx.fillRect(cx - size * 0.65, cy, size * 1.3, size * 0.22);
+  ctx.fillRect(cx - size * 0.78, cy + size * 0.05, size * 1.56, size * 0.22);
+  ctx.strokeRect(cx - size * 0.78, cy + size * 0.05, size * 1.56, size * 0.22);
+
   for (let c = -2; c <= 2; c++) {
-    ctx.fillRect(cx + c * size * 0.26 - 3, cy - size * 0.52, 6, size * 0.52);
+    ctx.fillRect(cx + c * size * 0.28 - 3, cy - size * 0.44, 6, size * 0.49);
   }
   // Golden Pediment Roof
   ctx.fillStyle = '#facc15';
   ctx.beginPath();
-  ctx.moveTo(cx - size * 0.76, cy - size * 0.52);
-  ctx.lineTo(cx, cy - size * 0.92);
-  ctx.lineTo(cx + size * 0.76, cy - size * 0.52);
+  ctx.moveTo(cx - size * 0.88, cy - size * 0.44);
+  ctx.lineTo(cx, cy - size * 0.85);
+  ctx.lineTo(cx + size * 0.88, cy - size * 0.44);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Golden Trophy & Crown
-  ctx.font = `${Math.round(size * 0.52)}px sans-serif`;
+  // Trophy & Royal Crown
+  ctx.font = `${Math.round(size * 0.48)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('🏆', cx, cy - size * 0.22);
-  ctx.fillText('👑', cx, cy - size * 1.08);
+  ctx.fillText('🏆', cx, cy - size * 0.16);
+  ctx.fillText('👑', cx, cy - size * 0.98);
   ctx.restore();
 }
 
@@ -467,17 +436,16 @@ function drawGoldenLadder(
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.hypot(dx, dy) || 1;
-  const nx = (-dy / len) * (isHero ? 8 : 5.5);
-  const ny = (dx / len) * (isHero ? 8 : 5.5);
+  const nx = (-dy / len) * (isHero ? 6.5 : 4.5);
+  const ny = (dx / len) * (isHero ? 6.5 : 4.5);
 
   if (isHero) {
     ctx.shadowColor = '#facc15';
-    ctx.shadowBlur = 12 + Math.sin(time * 0.008) * 4;
+    ctx.shadowBlur = 10 + Math.sin(time * 0.008) * 3;
   }
 
-  // Rails
-  ctx.strokeStyle = isHero ? '#fde047' : '#d99b26';
-  ctx.lineWidth = isHero ? 3.8 : 2.6;
+  ctx.strokeStyle = isHero ? '#fde047' : 'rgba(245, 194, 66, 0.92)';
+  ctx.lineWidth = isHero ? 3.2 : 2.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(x1 + nx, y1 + ny);
@@ -486,9 +454,8 @@ function drawGoldenLadder(
   ctx.lineTo(x2 - nx, y2 - ny);
   ctx.stroke();
 
-  // Rungs
-  const rungs = Math.max(4, Math.floor(len / 13));
-  ctx.lineWidth = isHero ? 2.6 : 1.8;
+  const rungs = Math.max(4, Math.floor(len / 12));
+  ctx.lineWidth = isHero ? 2.2 : 1.5;
   for (let i = 1; i < rungs; i++) {
     const t = i / rungs;
     const rx = x1 + dx * t;
@@ -518,110 +485,87 @@ function drawCrowned3DSnake(
   }[colorName];
 
   ctx.save();
-  const sway = Math.sin(time * 0.004 + hx) * 4;
-  const c1x = hx + (tx - hx) * 0.35 + 30 + sway;
+  const sway = Math.sin(time * 0.004 + hx) * 3;
+  const c1x = hx + (tx - hx) * 0.35 + 22 + sway;
   const c1y = hy + (ty - hy) * 0.25;
-  const c2x = hx + (tx - hx) * 0.65 - 30 - sway;
+  const c2x = hx + (tx - hx) * 0.65 - 22 - sway;
   const c2y = hy + (ty - hy) * 0.75;
 
-  // Shadow
-  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-  ctx.lineWidth = 11;
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 8.5;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(hx, hy + 4);
-  ctx.bezierCurveTo(c1x, c1y + 4, c2x, c2y + 4, tx, ty + 4);
+  ctx.moveTo(hx, hy + 3);
+  ctx.bezierCurveTo(c1x, c1y + 3, c2x, c2y + 3, tx, ty + 3);
   ctx.stroke();
 
-  // Outer scaled snake body
   ctx.strokeStyle = palette.dark;
-  ctx.lineWidth = 11;
+  ctx.lineWidth = 8.5;
   ctx.beginPath();
   ctx.moveTo(hx, hy);
   ctx.bezierCurveTo(c1x, c1y, c2x, c2y, tx, ty);
   ctx.stroke();
 
   ctx.strokeStyle = palette.main;
-  ctx.lineWidth = 7.5;
+  ctx.lineWidth = 5.5;
   ctx.beginPath();
   ctx.moveTo(hx, hy);
   ctx.bezierCurveTo(c1x, c1y, c2x, c2y, tx, ty);
   ctx.stroke();
 
-  // Dotted belly sheen
   ctx.strokeStyle = palette.belly;
-  ctx.lineWidth = 2.5;
-  ctx.setLineDash([4, 6]);
+  ctx.lineWidth = 2;
+  ctx.setLineDash([3, 5]);
   ctx.beginPath();
   ctx.moveTo(hx, hy);
   ctx.bezierCurveTo(c1x, c1y, c2x, c2y, tx, ty);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Expressive 3D Snake Head + Forked Tongue + Mini Gold Crown!
+  // Snake Head + Eyes + Crown
   ctx.fillStyle = palette.main;
   ctx.strokeStyle = palette.dark;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.ellipse(hx, hy, 9, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(hx, hy, 7.5, 5.8, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Eyes
   ctx.fillStyle = '#fef08a';
   ctx.beginPath();
-  ctx.arc(hx - 3, hy - 2, 2.3, 0, Math.PI * 2);
-  ctx.arc(hx + 3, hy - 2, 2.3, 0, Math.PI * 2);
+  ctx.arc(hx - 2.5, hy - 1.5, 1.9, 0, Math.PI * 2);
+  ctx.arc(hx + 2.5, hy - 1.5, 1.9, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(hx - 3, hy - 2, 1.1, 0, Math.PI * 2);
-  ctx.arc(hx + 3, hy - 2, 1.1, 0, Math.PI * 2);
+  ctx.arc(hx - 2.5, hy - 1.5, 0.9, 0, Math.PI * 2);
+  ctx.arc(hx + 2.5, hy - 1.5, 0.9, 0, Math.PI * 2);
   ctx.fill();
 
-  // Forked red tongue
-  ctx.strokeStyle = '#fb7185';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(hx, hy + 6);
-  ctx.lineTo(hx, hy + 12);
-  ctx.lineTo(hx - 3, hy + 15);
-  ctx.moveTo(hx, hy + 12);
-  ctx.lineTo(hx + 3, hy + 15);
-  ctx.stroke();
-
-  // Miniature Gold Crown on Snake Head
   ctx.fillStyle = '#facc15';
   ctx.beginPath();
-  ctx.moveTo(hx - 5, hy - 7);
-  ctx.lineTo(hx - 4, hy - 13);
-  ctx.lineTo(hx, hy - 10);
-  ctx.lineTo(hx + 4, hy - 13);
-  ctx.lineTo(hx + 5, hy - 7);
+  ctx.moveTo(hx - 4, hy - 5.5);
+  ctx.lineTo(hx - 3, hy - 10.5);
+  ctx.lineTo(hx, hy - 8);
+  ctx.lineTo(hx + 3, hy - 10.5);
+  ctx.lineTo(hx + 4, hy - 5.5);
   ctx.closePath();
   ctx.fill();
 
   ctx.restore();
 }
 
-function drawRocketFlameTrail(
-  ctx: CanvasRenderingContext2D,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  time: number
-) {
+function drawRocketFlameTrail(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, time: number) {
   ctx.save();
   const grad = ctx.createLinearGradient(x1, y1, x2, y2);
   grad.addColorStop(0, 'rgba(239, 68, 68, 0.15)');
-  grad.addColorStop(0.5, 'rgba(249, 115, 22, 0.85)');
+  grad.addColorStop(0.5, 'rgba(249, 115, 22, 0.88)');
   grad.addColorStop(1, '#fef08a');
   ctx.strokeStyle = grad;
-  ctx.lineWidth = 10 + Math.sin(time * 0.03) * 3;
+  ctx.lineWidth = 8 + Math.sin(time * 0.03) * 2.5;
   ctx.lineCap = 'round';
   ctx.shadowColor = '#f97316';
-  ctx.shadowBlur = 16;
+  ctx.shadowBlur = 14;
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
@@ -639,44 +583,41 @@ function drawRunnerPawn(
   time: number
 ) {
   ctx.save();
-  const hop = isActive ? Math.abs(Math.sin(time * 0.008)) * 5 : 0;
+  const hop = isActive ? Math.abs(Math.sin(time * 0.008)) * 4 : 0;
   const py = y - hop;
 
   if (isActive) {
     ctx.beginPath();
-    ctx.arc(x, y, 12, 0, Math.PI * 2);
+    ctx.arc(x, y, 9.5, 0, Math.PI * 2);
     ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2;
     ctx.stroke();
   }
 
-  // Shadow
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.beginPath();
-  ctx.ellipse(x, y + 2, 7.5, 3.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 1.5, 6, 2.8, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Body
   ctx.fillStyle = color;
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.roundRect(x - 5.5, py - 15, 11, 14, 5);
+  ctx.roundRect(x - 4.2, py - 11.5, 8.4, 11, 4);
   ctx.fill();
   ctx.stroke();
 
-  // Head
   ctx.beginPath();
-  ctx.arc(x, py - 19, 5.2, 0, Math.PI * 2);
+  ctx.arc(x, py - 14.5, 4.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
   if (shielded) {
     ctx.strokeStyle = '#7dd3fc';
     ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(x, py - 12, 14, 0, Math.PI * 2);
+    ctx.arc(x, py - 9, 11, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }

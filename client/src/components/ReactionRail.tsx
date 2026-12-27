@@ -4,6 +4,7 @@ import { sfx } from '../audio/sfx';
 
 interface ReactionRailProps {
   gameId: GameId;
+  layout?: 'edge' | 'inline';
   onSend: (kind: 'emoji' | 'nudge', text: string) => void;
   nudgeMenuOpen: boolean;
   onToggleNudgeMenu: () => void;
@@ -11,13 +12,13 @@ interface ReactionRailProps {
 
 export const ReactionRail: React.FC<ReactionRailProps> = ({
   gameId,
+  layout = 'edge',
   onSend,
   nudgeMenuOpen,
   onToggleNudgeMenu,
 }) => {
   const [cooldownUntil, setCooldownUntil] = useState(0);
-  const now = Date.now();
-  const isCooling = now < cooldownUntil;
+  const isCooling = Date.now() < cooldownUntil;
 
   const fire = (kind: 'emoji' | 'nudge', text: string) => {
     if (Date.now() < cooldownUntil) return;
@@ -32,22 +33,50 @@ export const ReactionRail: React.FC<ReactionRailProps> = ({
 
   return (
     <>
-      {/* Floating Edge Quick-Emoji Rail */}
-      <aside className="emoji-rail" aria-label="Quick Emoji Reactions">
-        {QUICK_EMOJIS.map((em) => (
-          <button
-            key={em}
-            type="button"
-            className="emoji-btn"
-            disabled={isCooling}
-            style={{ opacity: isCooling ? 0.45 : 1 }}
-            onClick={() => fire('emoji', em)}
-            aria-label={`Send ${em} reaction`}
-          >
-            {em}
-          </button>
-        ))}
-      </aside>
+      {layout === 'edge' ? (
+        <aside className="emoji-rail" aria-label="Quick Emoji Reactions">
+          {QUICK_EMOJIS.map((em) => (
+            <button
+              key={em}
+              type="button"
+              className="emoji-btn"
+              disabled={isCooling}
+              style={{ opacity: isCooling ? 0.45 : 1 }}
+              onClick={() => fire('emoji', em)}
+              aria-label={`Send ${em} reaction`}
+            >
+              {em}
+            </button>
+          ))}
+        </aside>
+      ) : (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            padding: '2px 10px 0',
+            position: 'relative',
+            zIndex: 14,
+            flexShrink: 0,
+          }}
+        >
+          <div className="emoji-bar-inline" role="toolbar" aria-label="Quick Emoji Reactions">
+            {QUICK_EMOJIS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                className="emoji-btn"
+                disabled={isCooling}
+                style={{ opacity: isCooling ? 0.45 : 1 }}
+                onClick={() => fire('emoji', em)}
+                aria-label={`Send ${em} reaction`}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Compact One-Tap Preset Nudge Menu (NO free-text chat!) */}
       {nudgeMenuOpen && (
@@ -56,31 +85,31 @@ export const ReactionRail: React.FC<ReactionRailProps> = ({
           aria-label="Preset Quick Nudges"
           style={{
             position: 'absolute',
-            right: 10,
-            bottom: 64,
+            right: 8,
+            bottom: 58,
             zIndex: 45,
-            width: 245,
-            padding: 10,
-            borderRadius: 16,
-            background: 'linear-gradient(180deg, rgba(16, 39, 82, 0.97) 0%, rgba(8, 20, 46, 0.98) 100%)',
+            width: 232,
+            padding: 9,
+            borderRadius: 15,
+            background: 'linear-gradient(180deg, rgba(16, 39, 82, 0.98) 0%, rgba(8, 20, 46, 0.99) 100%)',
             border: '2px solid #facc15',
-            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.8), 0 0 18px rgba(250, 204, 21, 0.35)',
+            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.85), 0 0 18px rgba(250, 204, 21, 0.35)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 800, color: '#fde047', letterSpacing: '0.05em' }}>
-              QUICK NUDGES (ONE-TAP)
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 }}>
+            <span style={{ fontSize: 10, fontWeight: 800, color: '#fde047', letterSpacing: '0.05em' }}>
+              ONE-TAP QUICK NUDGES
             </span>
             <button
               type="button"
               onClick={onToggleNudgeMenu}
-              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: 14, fontWeight: 800 }}
+              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: 13, fontWeight: 800 }}
               aria-label="Close Quick Nudges"
             >
               ✕
             </button>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             {PRESET_NUDGES[gameId].map((nudge) => (
               <button
                 key={nudge}
@@ -89,7 +118,7 @@ export const ReactionRail: React.FC<ReactionRailProps> = ({
                 onClick={() => fire('nudge', nudge)}
                 style={{
                   textAlign: 'left',
-                  padding: '8px 10px',
+                  padding: '7px 9px',
                   borderRadius: 10,
                   border: '1px solid rgba(250, 204, 21, 0.4)',
                   background: 'rgba(255, 255, 255, 0.08)',

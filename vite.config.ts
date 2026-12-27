@@ -4,7 +4,7 @@ import path from 'path';
 
 export default defineConfig({
   root: path.resolve(__dirname, 'client'),
-  base: './',
+  base: '/',
   plugins: [react()],
   resolve: {
     alias: {

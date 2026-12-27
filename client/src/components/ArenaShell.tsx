@@ -11,11 +11,11 @@ import { ReactionRail } from './ReactionRail';
 
 const CONFETTI_COLORS = ['#facc15', '#38bdf8', '#f43f5e', '#4ade80', '#fb923c', '#e879f9'];
 
-const GAME_TITLES: Record<RoomState['gameId'], { main: string; sub: string }> = {
-  ludo: { main: 'LUDO ROYALE', sub: 'MASTER LEAGUE' },
-  snakes: { main: 'SNAKES & LADDERS:', sub: 'WORLD TOUR' },
-  carrom: { main: 'CARROM STAR:', sub: 'PRO CHAMPIONS' },
-  tictactoe: { main: 'TIC-TAC-TOE BLITZ:', sub: 'GRAND FINALS' },
+const GAME_TITLES: Record<RoomState['gameId'], { main: string; sub: string; bg: string }> = {
+  ludo: { main: 'LUDO ROYALE', sub: 'MASTER LEAGUE', bg: '/bg/ludo.jpg' },
+  snakes: { main: 'SNAKES & LADDERS', sub: 'WORLD TOUR', bg: '/bg/snakes.jpg' },
+  carrom: { main: 'CARROM STAR', sub: 'PRO CHAMPIONS', bg: '/bg/carrom.jpg' },
+  tictactoe: { main: 'TIC-TAC-TOE BLITZ', sub: 'GRAND FINALS', bg: '/bg/tictactoe.jpg' },
 };
 
 interface ArenaShellProps {
@@ -62,7 +62,7 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
     return () => clearInterval(id);
   }, [room.turnEndsAt]);
 
-  const title = GAME_TITLES[room.gameId];
+  const meta = GAME_TITLES[room.gameId];
   const isMyTurn = room.mode === 'pass_and_play' || room.activeSeat === mySeatIndex;
   const activePlayer = room.players[room.activeSeat];
   const isMatchPoint =
@@ -70,33 +70,24 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
     (room.gameState.roundScores[0] >= room.gameState.targetWins - 1 ||
       room.gameState.roundScores[1] >= room.gameState.targetWins - 1);
 
-  const themeClass =
-    room.gameId === 'snakes'
-      ? 'theme-snakes'
-      : room.gameId === 'tictactoe'
-      ? 'theme-tictactoe'
-      : '';
+  const useInlineEmojiBar = room.gameId === 'carrom';
 
   return (
-    <div className={`arena-viewport ${themeClass} ${shaking ? 'screen-shake' : ''}`}>
-      {/* Stadium Floodlights & Crowd Silhouette */}
-      <div className="stadium-lights" aria-hidden="true">
-        <div className="floodlight-beam left" />
-        <div className="floodlight-beam right" />
-        <div className="crowd-bokeh" />
-      </div>
-
-      {/* Golden & Stadium Confetti Particles */}
+    <div
+      className={`arena-viewport ${room.gameId === 'snakes' ? 'theme-snakes' : ''} ${shaking ? 'screen-shake' : ''}`}
+      style={{ backgroundImage: `url('${meta.bg}')` }}
+    >
+      {/* Subtle Golden & Stadium Confetti Particles */}
       <div className="confetti-layer" aria-hidden="true">
-        {Array.from({ length: 14 }).map((_, i) => (
+        {Array.from({ length: 10 }).map((_, i) => (
           <span
             key={i}
             className="confetti-bit"
             style={{
-              left: `${(i * 7.3) % 98}%`,
+              left: `${(i * 9.7 + 4) % 96}%`,
               background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-              animationDelay: `${(i * 0.55) % 6}s`,
-              animationDuration: `${5.5 + (i % 4)}s`,
+              animationDelay: `${(i * 0.7) % 6}s`,
+              animationDuration: `${6 + (i % 3)}s`,
             }}
           />
         ))}
@@ -106,31 +97,40 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
       <header className="arena-top-hud">
         <div className="hud-title-row">
           <button type="button" className="hud-icon-btn" onClick={onExit} aria-label="Back to Arena Hub">
-            <ArrowLeft size={18} />
+            <ArrowLeft size={17} />
           </button>
 
           <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
-            <div className="gold-title" style={{ fontSize: 15, lineHeight: 1.05 }}>
-              {title.main}
+            <div
+              className="gold-title"
+              style={{
+                fontSize: meta.main.length > 13 ? 11.5 : 13.5,
+                lineHeight: 1.08,
+                letterSpacing: '0.01em',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {meta.main}
             </div>
             <div
               style={{
-                fontSize: 10,
+                fontSize: 9.5,
                 fontWeight: 800,
                 letterSpacing: '0.14em',
                 color: '#fde68a',
-                textShadow: '0 1px 4px rgba(0,0,0,0.8)',
+                textShadow: '0 1px 4px rgba(0,0,0,0.9)',
+                whiteSpace: 'nowrap',
               }}
             >
-              {title.sub}
+              {meta.sub}
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
             <div className="pot-badge" title="Prize Pool">
               <span>🪙</span>
               <span>${room.potGold.toLocaleString()}</span>
-              <span style={{ fontSize: 11 }}>💎</span>
+              <span style={{ fontSize: 10 }}>💎</span>
             </div>
             <button
               type="button"
@@ -139,13 +139,13 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
               title={`Room ${room.roomCode} — Invite Friends`}
               aria-label="Invite Friends"
             >
-              <Share2 size={16} />
+              <Share2 size={15} />
             </button>
           </div>
         </div>
 
         {/* Turn Timer Banner */}
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 6 }}>
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 4 }}>
           <div className={`turn-pill ${secondsLeft <= 5 ? 'urgent' : ''}`}>
             <span>
               {room.status === 'finished'
@@ -158,7 +158,7 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
             </span>
             {room.status === 'playing' && (
               <>
-                <Clock size={12} />
+                <Clock size={11} />
                 <span>0:{secondsLeft.toString().padStart(2, '0')}</span>
               </>
             )}
@@ -168,10 +168,10 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
               type="button"
               onClick={onOpenInvite}
               style={{
-                padding: '3px 9px',
+                padding: '2px 8px',
                 borderRadius: 999,
                 border: '1px solid #facc15',
-                background: 'rgba(180, 83, 9, 0.45)',
+                background: 'rgba(180, 83, 9, 0.5)',
                 color: '#fef08a',
                 fontSize: 10,
                 fontWeight: 800,
@@ -184,66 +184,129 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
         </div>
       </header>
 
-      {/* Player Cards with Fire-Aura Streaks & Animated Speech Bubbles */}
+      {/* Player Cards with Explicit Color/Piece Indicators, Fire-Aura Streaks & Speech Bubbles */}
       <section
         className={`players-strip ${room.players.length > 4 ? 'compact-row' : ''}`}
         aria-label="Players in Match"
       >
         {room.players.map((p) => {
           const isActive = room.status === 'playing' && room.activeSeat === p.seatIndex;
-          const hasFireStreak = isActive || p.streak >= 4;
           const activeReaction = reactions.find((r) => r.senderSeat === p.seatIndex);
-          const scoreLabel =
-            room.gameId === 'carrom'
-              ? `${p.seatIndex % 2 === 0 ? '⚪' : '⚫'} ${p.score} / 9`
-              : room.gameId === 'tictactoe'
-              ? `SCORE: ${p.score}`
-              : room.gameId === 'snakes'
-              ? `TILE ${p.score || 1}/100`
-              : `HOME ${p.score}/4`;
 
           return (
             <div
               key={p.seatIndex}
-              className={`player-card ${isActive ? 'active' : ''} ${hasFireStreak && isActive ? 'fire-streak' : ''}`}
-              style={{ borderColor: isActive ? '#facc15' : `${p.color}88` }}
+              className={`player-card ${isActive ? 'active' : ''} ${isActive && p.streak >= 3 ? 'fire-streak' : ''}`}
+              style={{
+                borderColor: isActive ? '#fde047' : `${p.color}cc`,
+                background: isActive
+                  ? `linear-gradient(135deg, ${p.color}44 0%, rgba(16, 39, 82, 0.95) 65%)`
+                  : undefined,
+              }}
             >
               <AvatarPortrait
                 config={p.avatar}
                 mood={p.mood}
-                size={room.players.length > 4 ? 32 : 38}
+                size={room.players.length > 4 ? 30 : 34}
                 ringColor={p.color}
               />
               <div style={{ minWidth: 0, flex: 1 }}>
-                <div
-                  style={{
-                    fontSize: room.players.length > 4 ? 10 : 11,
-                    fontWeight: 800,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    color: '#fff',
-                  }}
-                >
-                  {p.seatIndex === mySeatIndex ? `YOU (${p.nickname.replace(/^YOU\s*\(?|\)$/gi, '') || 'ALEX'})` : p.nickname}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  {/* Clear Player Piece / Color Badge */}
+                  {room.gameId === 'tictactoe' ? (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 15,
+                        height: 15,
+                        borderRadius: 4,
+                        fontSize: 10,
+                        fontWeight: 900,
+                        background: p.seatIndex === 0 ? '#dc2626' : '#0284c7',
+                        border: '1px solid #fde047',
+                        color: '#fff',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {p.seatIndex === 0 ? 'X' : 'O'}
+                    </span>
+                  ) : room.gameId === 'carrom' ? (
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        width: 11,
+                        height: 11,
+                        borderRadius: '50%',
+                        background: p.seatIndex % 2 === 0 ? '#f8fafc' : '#1e293b',
+                        border: p.seatIndex % 2 === 0 ? '1.5px solid #94a3b8' : '1.5px solid #e2e8f0',
+                        flexShrink: 0,
+                      }}
+                      title={p.seatIndex % 2 === 0 ? 'White Coins' : 'Black Coins'}
+                    />
+                  ) : (
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        width: 9,
+                        height: 9,
+                        borderRadius: '50%',
+                        background: p.color,
+                        border: '1.5px solid #fff',
+                        boxShadow: `0 0 6px ${p.color}`,
+                        flexShrink: 0,
+                      }}
+                      title={p.colorName}
+                    />
+                  )}
+                  <span
+                    style={{
+                      fontSize: room.players.length > 4 ? 9.5 : 10.5,
+                      fontWeight: 800,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      color: '#fff',
+                    }}
+                  >
+                    {p.seatIndex === mySeatIndex
+                      ? `YOU (${p.nickname.replace(/^YOU\s*\(?|\)$/gi, '') || 'ALEX'})`
+                      : p.nickname}
+                  </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2, flexWrap: 'nowrap' }}>
                   {p.streak >= 3 ? (
                     <span className="streak-badge">
-                      STREAK x{p.streak} <Flame size={9} fill="currentColor" />
+                      x{p.streak} <Flame size={8} fill="currentColor" />
                     </span>
                   ) : (
-                    <span style={{ fontSize: 9, color: '#94a3b8', fontWeight: 700 }}>
+                    <span style={{ fontSize: 8.5, color: '#94a3b8', fontWeight: 700, whiteSpace: 'nowrap' }}>
                       {getCountryName(p.avatar.countryCode)}
                     </span>
                   )}
-                  <span style={{ fontSize: 9, fontWeight: 800, color: '#fde047', fontFamily: 'var(--font-hud)' }}>
-                    {scoreLabel}
+                  <span
+                    style={{
+                      fontSize: 9.5,
+                      fontWeight: 800,
+                      color: '#fde047',
+                      fontFamily: 'var(--font-hud)',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {room.gameId === 'carrom'
+                      ? `${p.score} / 9`
+                      : room.gameId === 'tictactoe'
+                      ? `SCORE: ${p.score}`
+                      : room.gameId === 'snakes'
+                      ? `TILE ${p.score || 1}/100`
+                      : `HOME ${p.score}/4`}
                   </span>
                 </div>
               </div>
 
-              {/* Speech Bubble for Quick Reactions & Nudges (auto-fades after 2.5s) */}
+              {/* Speech Bubble for Quick Reactions & Nudges */}
               {activeReaction && (
                 <div className="nudge-bubble" role="status">
                   {activeReaction.text}
@@ -254,16 +317,28 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
         })}
       </section>
 
-      {/* Main Game Board + Controls Slot */}
+      {/* Carrom uses the exact horizontal emoji bar under the opponent card so right power-ups stay 100% clear */}
+      {useInlineEmojiBar && (
+        <ReactionRail
+          gameId={room.gameId}
+          layout="inline"
+          onSend={onSendReaction}
+          nudgeMenuOpen={nudgeOpen}
+          onToggleNudgeMenu={() => setNudgeOpen((v) => !v)}
+        />
+      )}
+
+      {/* Main Game Board + Controls Slot (reserves 34px right gutter when right-edge emoji rail is active!) */}
       <main
         style={{
           position: 'relative',
           zIndex: 10,
           flex: 1,
+          minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          padding: '2px 0',
+          paddingRight: useInlineEmojiBar ? 0 : 34,
         }}
       >
         {children}
@@ -275,7 +350,7 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
               position: 'absolute',
               inset: 0,
               zIndex: 42,
-              background: 'rgba(4, 12, 30, 0.78)',
+              background: 'rgba(4, 12, 30, 0.82)',
               backdropFilter: 'blur(4px)',
               display: 'flex',
               flexDirection: 'column',
@@ -285,18 +360,18 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
               textAlign: 'center',
             }}
           >
-            <div style={{ fontSize: 48, marginBottom: 4 }}>🏆🎆👑</div>
-            <div className="gold-title" style={{ fontSize: 28, lineHeight: 1.1 }}>
+            <div style={{ fontSize: 44, marginBottom: 4 }}>🏆🎆👑</div>
+            <div className="gold-title" style={{ fontSize: 26, lineHeight: 1.1 }}>
               {room.winnerSeat !== null ? `${room.players[room.winnerSeat]?.nickname} WINS!` : 'CHAMPION!'}
             </div>
-            <div style={{ fontSize: 15, fontWeight: 800, color: '#fde047', margin: '6px 0 18px' }}>
+            <div style={{ fontSize: 14, fontWeight: 800, color: '#fde047', margin: '6px 0 16px' }}>
               +5,000 COINS! • STREAK BOOSTED 🔥
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
               <button
                 type="button"
                 className="gold-cta-btn"
-                style={{ height: 48, padding: '0 24px' }}
+                style={{ height: 46, padding: '0 22px' }}
                 onClick={onRematch}
               >
                 PLAY REMATCH
@@ -304,7 +379,7 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
               <button
                 type="button"
                 className="arena-pill"
-                style={{ padding: '0 18px', fontSize: 13 }}
+                style={{ padding: '0 16px', fontSize: 13 }}
                 onClick={onExit}
               >
                 ARENA HUB
@@ -314,23 +389,26 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
         )}
       </main>
 
-      {/* Floating Right-Edge Emoji Rail & Preset Nudge Menu */}
-      <ReactionRail
-        gameId={room.gameId}
-        onSend={onSendReaction}
-        nudgeMenuOpen={nudgeOpen}
-        onToggleNudgeMenu={() => setNudgeOpen((v) => !v)}
-      />
+      {/* Non-overlapping Edge Emoji Rail for Ludo, Snakes & TTT */}
+      {!useInlineEmojiBar && (
+        <ReactionRail
+          gameId={room.gameId}
+          layout="edge"
+          onSend={onSendReaction}
+          nudgeMenuOpen={nudgeOpen}
+          onToggleNudgeMenu={() => setNudgeOpen((v) => !v)}
+        />
+      )}
 
-      {/* Juicy Floating Popups (+2,500 COINS!, +1,500 PTS!, KNOCKOUT!) */}
+      {/* Juicy Floating Popups */}
       <div className="feedback-overlay" aria-live="polite">
         {feedbacks.map((fb) => (
           <div key={fb.id} className="feedback-toast">
-            <div className="gold-title" style={{ fontSize: 20 }}>
+            <div className="gold-title" style={{ fontSize: 19 }}>
               {fb.text}
             </div>
             {fb.subtext && (
-              <div style={{ fontSize: 12, fontWeight: 900, color: '#fef08a', letterSpacing: '0.06em' }}>
+              <div style={{ fontSize: 11, fontWeight: 900, color: '#fef08a', letterSpacing: '0.06em' }}>
                 {fb.subtext}
               </div>
             )}
@@ -341,27 +419,29 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
       {/* Unified Dark-Navy Bottom Bar */}
       <nav className="arena-bottom-nav" aria-label="Arena Navigation">
         <button type="button" className="nav-item-btn" onClick={onOpenLeaderboard}>
-          <Trophy size={18} color="#facc15" />
+          <Trophy size={16} color="#facc15" />
           <span>LEADERBOARD</span>
         </button>
 
         <button type="button" className="nav-item-btn" onClick={onOpenMissions}>
-          <CalendarCheck size={18} color="#38bdf8" />
-          <span>{room.gameId === 'ludo' ? 'DAILY CHALLENGES' : room.gameId === 'carrom' ? 'DAILY REWARDS' : 'DAILY MISSIONS'}</span>
+          <CalendarCheck size={16} color="#38bdf8" />
+          <span>DAILY MISSIONS</span>
         </button>
 
         <button
           type="button"
           className="chest-progress-wrap"
           onClick={onOpenMissions}
-          title="Daily Reward Progress"
+          title="Daily Chest Rewards Progress"
           style={{ cursor: 'pointer' }}
         >
-          <span style={{ fontSize: 14 }}>🏆</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 8.5, fontWeight: 800, color: '#fde68a' }}>
+            <span>🏆 REWARDS</span>
+            <span>{missionProgressPct}% 🧰</span>
+          </div>
           <div className="chest-bar-track">
             <div className="chest-bar-fill" style={{ width: `${missionProgressPct}%` }} />
           </div>
-          <span style={{ fontSize: 15 }}>🧰</span>
         </button>
 
         <button
@@ -374,7 +454,7 @@ export const ArenaShell: React.FC<ArenaShellProps> = ({
           onClick={() => setNudgeOpen((v) => !v)}
           aria-label="Open Quick Preset Nudges"
         >
-          <MessageSquareMore size={18} />
+          <MessageSquareMore size={16} />
         </button>
       </nav>
     </div>
