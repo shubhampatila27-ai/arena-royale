@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.ArenaRoyale" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#061024</item>
+        <item name="android:statusBarColor">#061024</item>
+        <item name="android:navigationBarColor">#061024</item>
+    </style>
+</resources>
